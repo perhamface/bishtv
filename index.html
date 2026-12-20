@@ -263,6 +263,11 @@ try { var t = (JSON.parse(localStorage.getItem("bishtv:set")) || {}).theme;
   .ruler { background: var(--glass); }
   .corner, .ch { background: var(--panel); }
   .hr.h { color: var(--ink); }
+  /* mouse users can drag the grid like a touchscreen */
+  @media (hover: hover) and (pointer: fine) {
+    #scroller { cursor: grab; }
+    #scroller.dragging, #scroller.dragging * { cursor: grabbing !important; }
+  }
   .daydiv { position: absolute; top: var(--rulh); bottom: 0; width: 2px; margin-left: -1px; background: var(--pink); opacity: .45; z-index: 1; pointer-events: none; }
   .hr.mid { color: var(--pink); font-weight: 800; text-transform: uppercase; letter-spacing: .08em; border-left: 2px solid var(--pink); }
   .ch { box-shadow: inset 4px 0 0 var(--cc, transparent); }
@@ -844,6 +849,38 @@ try { var t = (JSON.parse(localStorage.getItem("bishtv:set")) || {}).theme;
     markDay(d);
   }
   $("scroller").addEventListener("scroll", function () { if (!scrollRaf) scrollRaf = requestAnimationFrame(onScroll); }, { passive: true });
+
+  /* Drag to scroll with a mouse. A press that moves more than a few pixels becomes a drag, and the click
+     that follows it is swallowed, so letting go over a programme doesn't open its details. A press that
+     doesn't move still opens the programme as before. Touch keeps the browser's own scrolling. */
+  (function () {
+    var sc = $("scroller"), drag = null, dragged = false, SLOP = 6;
+    sc.addEventListener("pointerdown", function (e) {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      if (e.target.closest && e.target.closest("button, a, input, select")) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop, on: false };
+      dragged = false;
+    });
+    window.addEventListener("pointermove", function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.on) {
+        if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) return;
+        drag.on = dragged = true; sc.classList.add("dragging");
+        try { sc.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      sc.scrollLeft = drag.l - dx; sc.scrollTop = drag.t - dy;
+    });
+    function end(e) {
+      if (!drag || (e && e.pointerId !== drag.id)) return;
+      drag = null; sc.classList.remove("dragging");
+    }
+    window.addEventListener("pointerup", end); window.addEventListener("pointercancel", end);
+    window.addEventListener("blur", function () { end(); });
+    sc.addEventListener("click", function (e) {
+      if (dragged) { dragged = false; e.stopPropagation(); e.preventDefault(); }
+    }, true);
+  })();
 
   function tick() {
     var now = Date.now();
